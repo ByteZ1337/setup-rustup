@@ -1,0 +1,41 @@
+name: setup-rustup
+description: Installs a hash pinned rustup release (Linux x86_64 / aarch64)
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        version=1.29.3
+        sha256_x86_64=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+        sha256_aarch64=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
+
+        if [[ "$(uname -s)" != "Linux" ]]; then
+          echo "Unsupported OS: $(uname -s) (Linux only)" >&2
+          exit 1
+        fi
+
+        case "$(uname -m)" in
+          x86_64|amd64)
+            target=x86_64-unknown-linux-gnu
+            sha256="$sha256_x86_64"
+            ;;
+          aarch64|arm64)
+            target=aarch64-unknown-linux-gnu
+            sha256="$sha256_aarch64"
+            ;;
+          *)
+            echo "Unsupported arch: $(uname -m)" >&2
+            exit 1
+            ;;
+        esac
+
+        bin="$RUNNER_TEMP/rustup-init"
+        url="https://static.rust-lang.org/rustup/archive/$version/$target/rustup-init"
+        curl --proto '=https' --tlsv1.2 -fsSL -o "$bin" "$url"
+        echo "$sha256  $bin" | sha256sum --check
+        chmod +x "$bin"
+        "$bin" -y --no-modify-path --profile minimal --default-toolchain none
+        rm -f "$bin"
+        echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"

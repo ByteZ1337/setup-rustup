@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>ByteZ1337/renovate",
+    "local>ByteZ1337/renovate:automerge"
+  ],
+  "customManagers": [
+    {
+      "description": "Pinned rustup version in action.yml",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^action\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "version=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "rust-lang/rustup"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Refresh static.rust-lang.org SHA-256 hashes (enforcing 7-day S3 Last-Modified age)",
+      "matchPackageNames": [
+        "rust-lang/rustup"
+      ],
+      "postUpgradeTasks": {
+        "commands": [
+          "run-signed .renovate/update-rustup-hashes.sh {{{newValue}}}"
+        ],
+        "fileFilters": [
+          "action.yml"
+        ],
+        "executionMode": "update"
+      }
+    }
+  ]
+}

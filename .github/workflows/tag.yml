@@ -1,0 +1,35 @@
+name: Tag Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - action.yml
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create v<version> tag if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver="$(sed -nE 's/^[[:space:]]*version=([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' action.yml | head -n 1)"
+          if [[ -z "$ver" ]]; then
+            echo "Could not parse version from action.yml" >&2
+            exit 1
+          fi
+          tag="v$ver"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "Tag $tag already exists, skipping."
+            exit 0
+          fi
+          gh release create "$tag" --target "${{ github.sha }}" --title "$tag" --notes "Pins rustup $ver."

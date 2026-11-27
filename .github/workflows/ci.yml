@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Isolate CARGO_HOME and RUSTUP_HOME
+        run: |
+          echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+          echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+
+      - name: Check rustup release age (>= 7 days via S3 Last-Modified)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          shopt -s inherit_errexit
+          ver="$(sed -nE 's/^[[:space:]]*version=([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' action.yml | head -n 1)"
+          if [[ -z "$ver" ]]; then
+            echo "Could not parse version from action.yml" >&2
+            exit 1
+          fi
+          now_epoch="$(date -u +%s)"
+          min_age=$((7 * 86400))
+          for file in rustup-init rustup-init.sha256; do
+            url="https://static-rust-lang-org.s3.us-west-1.amazonaws.com/rustup/archive/$ver/$TARGET/$file"
+            last_mod="$(curl --proto '=https' --tlsv1.2 -fsSI "$url" | awk 'tolower($1)=="last-modified:" {sub(/^[^:]+:[[:space:]]*/, ""); sub(/\r$/, ""); print}' | tail -n 1)"
+            if [[ -z "$last_mod" ]]; then
+              echo "Missing Last-Modified header for $url" >&2
+              exit 1
+            fi
+            mod_epoch="$(date -u -d "$last_mod" +%s)"
+            if [[ ! "$mod_epoch" =~ ^[0-9]+$ ]]; then
+              echo "Unparseable Last-Modified for $url: $last_mod" >&2
+              exit 1
+            fi
+            age=$((now_epoch - mod_epoch))
+            if (( age < min_age )); then
+              echo "$url is too new (Last-Modified: $last_mod, age: ${age}s < ${min_age}s)" >&2
+              exit 1
+            fi
+            echo "$url: Last-Modified $last_mod ($((age / 86400))d old) - OK"
+          done
+
+      - name: Run setup-rustup
+        uses: ./
+
+      - name: Verify rustup version
+        run: |
+          set -euo pipefail
+          ver="$(sed -nE 's/^[[:space:]]*version=([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' action.yml | head -n 1)"
+          test "$(command -v rustup)" = "$CARGO_HOME/bin/rustup"
+          rustup --version
+          rustup --version | grep -q "rustup $ver "
+
+      - name: Install Rust 1.100.1 (minimal)
+        run: rustup toolchain install 1.100.1 --profile minimal --no-self-update
+
+      - name: Run setup-rustup/verify
+        uses: ./verify
+        with:
+          version: 1.100.1
