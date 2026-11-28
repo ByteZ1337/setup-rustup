@@ -80,3 +80,23 @@ jobs:
         uses: ./verify
         with:
           version: 1.100.1
+
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust 1.100.1 (minimal)
+        shell: bash
+        run: rustup toolchain install 1.100.1 --profile minimal --no-self-update
+
+      - name: Run setup-rustup/verify
+        uses: ./verify
+        with:
+          version: 1.100.1

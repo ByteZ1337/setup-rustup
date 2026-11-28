@@ -25,7 +25,7 @@ runs:
         ver="$TOOLCHAIN_VERSION"
         if [[ -z "$ver" ]]; then
           if [[ -f rust-toolchain.toml ]]; then
-            ver="$(sed -nE "s/^[[:space:]]*channel[[:space:]]*=[[:space:]]*[\"']([^\"']+)[\"'].*/\1/p" rust-toolchain.toml | head -n 1)"
+            ver="$(sed -nE "s/^[[:space:]]*channel[[:space:]]*=[[:space:]]*[\"']([^\"']+)[\"'].*/\1/p" rust-toolchain.toml | head -n 1 | tr -d '\r')"
           elif [[ -f rust-toolchain ]]; then
             ver="$(tr -d '[:space:]' < rust-toolchain)"
           fi
@@ -36,9 +36,17 @@ runs:
         fi
 
         rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
+        runner_temp="${RUNNER_TEMP:-/tmp}"
+        action_path="$ACTION_PATH"
+        if command -v cygpath >/dev/null 2>&1; then
+          rustup_home="$(cygpath -u "$rustup_home")"
+          runner_temp="$(cygpath -u "$runner_temp")"
+          action_path="$(cygpath -u "$action_path")"
+        fi
+
         host="$TOOLCHAIN_HOST"
         if [[ -z "$host" && -f "$rustup_home/settings.toml" ]]; then
-          host="$(sed -nE "s/^[[:space:]]*default_host_triple[[:space:]]*=[[:space:]]*[\"']([^\"']+)[\"'].*/\1/p" "$rustup_home/settings.toml" | head -n 1)"
+          host="$(sed -nE "s/^[[:space:]]*default_host_triple[[:space:]]*=[[:space:]]*[\"']([^\"']+)[\"'].*/\1/p" "$rustup_home/settings.toml" | head -n 1 | tr -d '\r')"
         fi
         if [[ -z "$host" ]]; then
           matches=("$rustup_home/update-hashes/$ver"-*)
@@ -58,7 +66,7 @@ runs:
           exit 1
         fi
 
-        workdir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/verify-rust-toolchain.XXXXXX")"
+        workdir="$(mktemp -d "$runner_temp/verify-rust-toolchain.XXXXXX")"
         trap 'rm -rf "$workdir"' EXIT
 
         gnupghome="$workdir/gnupg"
@@ -77,8 +85,8 @@ runs:
         curl --proto '=https' --tlsv1.2 -fsSL -o "$sig" "$base_url.asc"
 
         expected_fpr="108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE"
-        gpg --homedir "$gnupghome" --batch --quiet --import "$ACTION_PATH/rust-key.gpg.ascii"
-        status="$(gpg --homedir "$gnupghome" --batch --status-fd=1 --verify "$sig" "$manifest")"
+        gpg --homedir "$gnupghome" --batch --quiet --import "$action_path/rust-key.gpg.ascii"
+        status="$(gpg --homedir "$gnupghome" --batch --status-fd=1 --verify "$sig" "$manifest" | tr -d '\r')"
         if ! grep -qE "^\[GNUPG:\] VALIDSIG [0-9A-F]{40} .* $expected_fpr$" <<< "$status"; then
           echo "GPG signature verification failed for $manifest" >&2
           echo "$status" >&2
